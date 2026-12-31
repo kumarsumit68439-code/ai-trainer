@@ -1,0 +1,29 @@
+<!doctype html><html lang="hi-Latn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Trainer</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:auto;padding:1rem}
+label{display:block;margin-top:1rem}select,input,button,textarea{font:inherit;width:100%;padding:.5rem;box-sizing:border-box}
+button{margin-top:1rem;cursor:pointer}pre{white-space:pre-wrap;border-left:4px solid #2563eb;padding-left:1rem}</style>
+<h1>Apna AI train karo</h1><p id="who"><a href="/login">GitHub se login karo</a></p>
+<div id="app" hidden>
+<label>Repository<select id="repo"></select></label><label>Training file (.jsonl)<select id="path"></select></label>
+<label>Tareeka<select id="provider"><option value="free">Open model, bina API key (Modal GPU)</option><option value="together">Together AI, apni API key se</option></select></label>
+<label>Model<input id="model" list="models" value="Qwen/Qwen2.5-0.5B-Instruct"></label>
+<datalist id="models"><option>Qwen/Qwen2.5-0.5B-Instruct<option>Qwen/Qwen2.5-1.5B-Instruct<option>HuggingFaceTB/SmolLM2-360M-Instruct<option>TinyLlama/TinyLlama-1.1B-Chat-v1.0</datalist>
+<label>Epochs<input id="epochs" type="number" value="3" min="1" max="10"></label>
+<label>Together API key (sirf Together ke liye)<input id="key" type="password"></label>
+<button id="go">Training shuru karo</button><pre id="log"></pre>
+<label>Trained model se pucho<textarea id="q"></textarea></label><button id="ask">Jawab lo</button></div>
+<script>
+const $=id=>document.getElementById(id);let job;
+async function api(url,body){const r=await fetch(url,body&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+const d=await r.json().catch(()=>({detail:"Server error "+r.status}));if(!r.ok)throw Error(typeof d.detail=="string"?d.detail:"Galat input");return d}
+const fill=(el,a)=>el.replaceChildren(...a.map(x=>new Option(x,x)));
+const show=t=>$("log").textContent=t;
+async function files(){fill($("path"),[]);try{const f=await api("/api/files?repo="+encodeURIComponent($("repo").value));fill($("path"),f);if(!f.length)show("Is repo me .jsonl file nahi hai")}catch(e){show(e.message)}}
+api("/api/repos").then(d=>{$("app").hidden=false;$("who").textContent="Login: "+d.user;fill($("repo"),d.repos);files()}).catch(()=>{});
+$("repo").onchange=files;
+$("provider").onchange=()=>$("model").value=$("provider").value=="free"?"Qwen/Qwen2.5-0.5B-Instruct":"";
+async function poll(){try{const s=await api("/api/jobs/"+job,{api_key:$("key").value});show(JSON.stringify(s,null,2));
+if(!/completed|failed|error|cancelled/i.test(s.status))setTimeout(poll,10000);else $("go").disabled=false}catch(e){show(e.message);$("go").disabled=false}}
+$("go").onclick=async()=>{$("go").disabled=true;show("Shuru ho raha hai...");try{job=(await api("/api/train",{repo:$("repo").value,path:$("path").value,provider:$("provider").value,model:$("model").value.trim(),epochs:+$("epochs").value,api_key:$("key").value})).job;poll()}catch(e){show(e.message);$("go").disabled=false}};
+$("ask").onclick=async()=>{show("Soch raha hai...");try{show((await api("/api/chat",{job,prompt:$("q").value})).reply)}catch(e){show(e.message)}};
+</script></html>
